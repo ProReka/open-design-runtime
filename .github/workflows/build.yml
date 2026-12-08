@@ -61,7 +61,8 @@ jobs:
           set -euxo pipefail
           image="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.UPSTREAM_VERSION }}-$(git rev-parse HEAD)"
           docker image inspect "$image" >/dev/null
-          docker run --rm --entrypoint ffmpeg "$image" -version | head -1
+          docker run --rm --entrypoint ffmpeg "$image" -version > /tmp/ffmpeg-version.txt
+          head -1 /tmp/ffmpeg-version.txt
           docker run --rm --entrypoint chromium-browser "$image" --version
           docker run --rm --entrypoint python3 "$image" --version
           docker run --rm --entrypoint claude "$image" --version
