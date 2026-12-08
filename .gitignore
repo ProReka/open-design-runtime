@@ -1,5 +1,5 @@
-# OS/editor
 .DS_Store
-.idea/
-.vscode/
-*.swp
+*.log
+.env
+.env.*
+!.env.example
