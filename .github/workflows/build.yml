@@ -1,88 +1,99 @@
-name: Build and publish
+name: build
 
 on:
+  pull_request:
   push:
     branches: [main]
-    tags: ['v*']
-  pull_request:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  REGISTRY: ghcr.io
-  IMAGE_NAME: proreka/open-design-runtime
-  UPSTREAM_VERSION: "0.27.3"
+  IMAGE: ghcr.io/proreka/open-design-runtime
 
 jobs:
   build:
-    name: Build (and publish on main/tag)
-    runs-on: ubuntu-latest
+    # GitHub-hosted on purpose: this repo is public and accepts fork PRs.
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
       - uses: docker/setup-buildx-action@v3
 
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: open-design-runtime:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test (tools present)
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" --entrypoint node \
+            open-design-runtime:test /scripts/smoke.mjs
+
+      - name: Render test (HyperFrames to MP4)
+        run: |
+          docker run --rm -v "$PWD/scripts:/scripts:ro" --entrypoint bash \
+            open-design-runtime:test /scripts/render-test.sh
+
+      - name: Boot test (daemon serves UI behind basic auth)
+        run: |
+          docker run -d --name od -p 7456:7456 -e OD_API_TOKEN=ci-token open-design-runtime:test
+          for i in $(seq 1 60); do
+            curl -fsS http://127.0.0.1:7456/api/health >/dev/null && break
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:7456/api/health
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7456/)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u open-design:ci-token http://127.0.0.1:7456/)" = 200
+          echo "boot test: ok"
+
+      - name: Daemon logs
+        if: always()
+        run: docker logs od 2>&1 | tail -100 || true
+
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Docker metadata
+      - name: Tags
+        if: github.event_name != 'pull_request'
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.IMAGE }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=raw,value=${{ env.UPSTREAM_VERSION }},enable={{is_default_branch}}
-            type=sha,format=long,prefix=${{ env.UPSTREAM_VERSION }}-
-            type=ref,event=tag
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=edge,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
 
-      - name: Build image
-        id: build
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          load: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Smoke test image
-        run: |
-          set -euxo pipefail
-          image="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.UPSTREAM_VERSION }}-$(git rev-parse HEAD)"
-          docker image inspect "$image" >/dev/null
-          docker run --rm --entrypoint ffmpeg "$image" -version > /tmp/ffmpeg-version.txt
-          head -1 /tmp/ffmpeg-version.txt
-          docker run --rm --entrypoint chromium-browser "$image" --version
-          docker run --rm --entrypoint python3 "$image" --version
-          docker run --rm --entrypoint claude "$image" --version
-          docker run --rm --entrypoint node "$image" --version
-          docker run --rm --entrypoint bash "$image" -lc 'command -v git && command -v rg && command -v convert && command -v pdftoppm'
-          # Daemon boots and serves health.
-          cid=$(docker run -d -e OD_API_TOKEN=test-token -e OD_ALLOWED_ORIGINS=http://localhost:7456 -p 17456:7456 "$image")
-          trap 'docker logs "$cid" || true; docker rm -f "$cid" || true' EXIT
-          for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:17456/api/health >/tmp/health.json; then break; fi
-            sleep 2
-          done
-          cat /tmp/health.json
-          python3 -c 'import json; d=json.load(open("/tmp/health.json")); assert d.get("status")=="ok" or d.get("ok") is True or "status" in d'
-
-      - name: Push image
+      - name: Publish
         if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: .
+          file: deploy/Dockerfile
+          platforms: linux/amd64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
