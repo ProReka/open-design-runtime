@@ -57,16 +57,20 @@ let docFound = false;
 try {
   for (const name of readdirSync(hfRoot)) {
     if (!name.startsWith("hyperframes@")) continue;
-    const p = `${hfRoot}/${name}/node_modules/hyperframes/dist/docs/compositions.md`;
+    const dir = `${hfRoot}/${name}/node_modules/hyperframes/dist/docs`;
     try {
-      const txt = readFileSync(p, "utf8");
-      if (txt.includes("window.__timelines")) { docFound = true; console.log(`ok  hyperframes docs ${p}`); }
+      const files = readdirSync(dir);
+      const gsap = readFileSync(`${dir}/gsap.md`, "utf8");
+      if (files.includes("compositions.md") && gsap.includes("__timelines")) {
+        docFound = true;
+        console.log(`ok  hyperframes docs ${dir} (${files.length} files)`);
+      }
     } catch {}
   }
 } catch (e) {
   console.error(`FAIL hyperframes docs scan: ${e.message}`);
 }
-if (!docFound) { console.error("FAIL hyperframes composition docs missing"); failed++; }
+if (!docFound) { console.error("FAIL hyperframes composition docs missing/broken"); failed++; }
 
 // ffmpeg can encode (libx264) — required for video export.
 try {
