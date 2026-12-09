@@ -15,6 +15,7 @@ const checks = [
   ["python3", ["--version"]],
   ["claude", ["--version"]],
   ["vela", ["--version"]],
+  ["opencode", ["--version"]],
   ["yt-dlp", ["--version"]],
   ["zip", ["-v"]],
   ["unzip", ["-v"]],

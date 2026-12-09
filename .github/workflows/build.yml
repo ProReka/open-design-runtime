@@ -52,7 +52,9 @@ jobs:
 
       - name: Boot test (daemon serves UI behind basic auth)
         run: |
-          docker run -d --name od -p 7456:7456 -e OD_API_TOKEN=ci-token open-design-runtime:test
+          docker run -d --name od -p 7456:7456 -e OD_API_TOKEN=ci-token \
+            -e ANTHROPIC_BASE_URL=http://router.invalid:20128 -e OD_CLAUDE_MODELS=general,coding \
+            open-design-runtime:test
           for i in $(seq 1 60); do
             curl -fsS http://127.0.0.1:7456/api/health >/dev/null && break
             sleep 2
@@ -60,6 +62,7 @@ jobs:
           curl -fsS http://127.0.0.1:7456/api/health
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:7456/)" = 401
           test "$(curl -s -o /dev/null -w '%{http_code}' -u open-design:ci-token http://127.0.0.1:7456/)" = 200
+          docker exec od cat /home/open-design/.config/mms/model-routes.json | jq -e '.routes.general.primary.anthropic_base_url == "http://router.invalid:20128" and (.routes | has("coding"))'
           echo "boot test: ok"
 
       - name: Daemon logs

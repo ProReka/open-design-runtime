@@ -15,6 +15,7 @@ FROM ${OPEN_DESIGN_IMAGE}
 
 ARG CLAUDE_CODE_VERSION=2.1.337
 ARG VELA_CLI_VERSION=0.1.13
+ARG OPENCODE_VERSION=1.19.6
 ARG HYPERFRAMES_VERSION=0.8.1
 
 USER root
@@ -43,14 +44,16 @@ RUN set -eux; \
       "python-pptx==1.0.2" \
       "uv==0.13.9"
 
-# Agent CLIs.
+# Agent CLIs. OpenCode is required by Open Design BYOK (API key) runs.
 RUN set -eux; \
     npm install -g --no-fund --no-audit \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
-      "@powerformer/vela-cli@${VELA_CLI_VERSION}"; \
+      "@powerformer/vela-cli@${VELA_CLI_VERSION}" \
+      "opencode-ai@${OPENCODE_VERSION}"; \
     npm cache clean --force; \
     claude --version; \
-    vela --version
+    vela --version; \
+    opencode --version
 
 # Restore hyperframes composition docs stripped by the upstream build (needed at runtime).
 RUN set -eux; \
@@ -72,6 +75,14 @@ ENV OD_DATA_DIR=/app/.od
 RUN mkdir -p /app/.od /home/open-design && chown open-design:open-design /app/.od /home/open-design
 ENV HOME=/home/open-design
 
+# Headless agent defaults (same as multica-runtime).
+ENV DISABLE_AUTOUPDATER=1 \
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+
+COPY deploy/entrypoint.sh /usr/local/bin/od-entrypoint
+RUN chmod 0755 /usr/local/bin/od-entrypoint
+
 USER open-design
 WORKDIR /app
-# ENTRYPOINT/CMD inherited from upstream (tini + daemon on :7456).
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/od-entrypoint"]
+CMD ["node", "apps/daemon/dist/cli.js", "--no-open"]
