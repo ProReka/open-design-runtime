@@ -10,7 +10,7 @@ Pinned on top of `ghcr.io/nexu-io/od` (`open-design-v0.27.3`):
 
 | Area | Included |
 |---|---|
-| Agents | `claude` (Claude Code), `vela` |
+| Agents | `claude` (Claude Code), `opencode` (needed for BYOK API-key runs), `vela` |
 | Video | `ffmpeg`/`ffprobe`, Chromium (headless HyperFrames render), Noto CJK/emoji fonts |
 | Python (skills) | `python3`, Pillow, numpy, scipy, lxml, `python-pptx`, `uv` |
 | Shell/tools | bash, curl, jq, git, yt-dlp, zip/unzip |
@@ -42,6 +42,8 @@ For a local LLM router (e.g. 9router) reachable from inside the container, add `
 | `OD_API_TOKEN` | Required on a non-loopback bind. Password for basic auth (user `open-design`). |
 | `ANTHROPIC_BASE_URL` | LLM gateway (Anthropic-compatible). |
 | `ANTHROPIC_AUTH_TOKEN` | Key for the gateway. |
+| `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL` | Router model ids Claude Code uses for its default and tier aliases (same as multica-runtime). |
+| `OD_CLAUDE_MODELS` | Comma-separated router model ids shown in the Claude Code model picker (written to Open Design's model routes file at startup). |
 | `OD_ALLOWED_ORIGINS` | Comma-separated browser origins allowed to call `/api` (set to your public origin). |
 | `HYPERFRAMES_BROWSER_PATH` | Pre-set to `/usr/bin/chromium-browser` (headless video render). |
 | `OD_DATA_DIR` | Data root (default `/app/.od`; mount a volume here). |
